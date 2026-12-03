@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SmartFeeder.Api/SmartFeeder.Api.csproj" />
+    <Project Path="src/SmartFeeder.Domain/SmartFeeder.Domain.csproj" />
+    <Project Path="src/SmartFeeder.Infrastructure/SmartFeeder.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SmartFeeder.Tests/SmartFeeder.Tests.csproj" />
+  </Folder>
+</Solution>

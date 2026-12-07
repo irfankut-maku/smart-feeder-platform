@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Akıllı Yemlik · Canlı Panel</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --ink: #1f2420; --muted: #6b716c; --line: #e4e2db;
+    --demand: #b5651d; --demand-bg: #fbf0e4;
+    --dispense: #2f7a4f; --dispense-bg: #e7f4ec;
+    --emergency: #b3261e; --emergency-bg: #fbe9e7;
+    --false: #6a5acd; --false-bg: #efedfb;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 20px 32px; border-bottom: 1px solid var(--line); background: var(--card); }
+  header h1 { margin: 0; font-size: 20px; font-weight: 600; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .status { font-size: 13px; padding: 6px 12px; border-radius: 999px; background: #eee; color: var(--muted); }
+  .status.on { background: var(--dispense-bg); color: var(--dispense); }
+  .status.off { background: var(--emergency-bg); color: var(--emergency); }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 32px 48px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .stat .label { font-size: 13px; color: var(--muted); }
+  .stat .value { font-size: 32px; font-weight: 600; margin-top: 6px; transition: transform .2s; }
+  .stat .value.bump { transform: scale(1.15); }
+  .stat.demand .value { color: var(--demand); }
+  .stat.dispense .value { color: var(--dispense); }
+  .stat.emergency .value { color: var(--emergency); }
+  .stat.false .value { color: var(--false); }
+  .grid { display: grid; grid-template-columns: 340px 1fr; gap: 24px; align-items: start; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  section h2 { margin: 0; padding: 14px 18px; font-size: 15px; font-weight: 600; border-bottom: 1px solid var(--line); }
+  .device { padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .device:last-child { border-bottom: 0; }
+  .device .top { display: flex; justify-content: space-between; align-items: center; }
+  .device .name { font-weight: 600; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #bbb; }
+  .dot.online { background: var(--dispense); }
+  .device .meta { color: var(--muted); font-size: 12px; margin-top: 6px; line-height: 1.6; }
+  .feed { max-height: 560px; overflow-y: auto; }
+  .event { display: grid; grid-template-columns: 150px 1fr auto; gap: 12px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .event.new { animation: flash 1.6s ease-out; }
+  @keyframes flash { from { background: #fff6d6; } to { background: transparent; } }
+  .tag { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; text-align: center; }
+  .tag.demand { background: var(--demand-bg); color: var(--demand); }
+  .tag.dispense { background: var(--dispense-bg); color: var(--dispense); }
+  .tag.emergency { background: var(--emergency-bg); color: var(--emergency); }
+  .tag.false { background: var(--false-bg); color: var(--false); }
+  .event .detail { color: var(--muted); font-size: 13px; }
+  .event .detail b { color: var(--ink); font-weight: 600; }
+  .event time { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .empty { padding: 24px 18px; color: var(--muted); font-size: 14px; }
+  @media (max-width: 860px) { .stats { grid-template-columns: repeat(2, 1fr); } .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Akıllı Yemlik · Canlı Panel</h1>
+    <p>Keçilerin yem talebi seslerine göre çalışan otonom yemleme sistemi</p>
+  </div>
+  <span id="status" class="status">Bağlanıyor…</span>
+</header>
+<main>
+  <div class="stats">
+    <div class="stat demand"><div class="label">Yem talebi (24 sa)</div><div class="value" id="s-DemandDetected">0</div></div>
+    <div class="stat dispense"><div class="label">Yem dökümü (24 sa)</div><div class="value" id="s-FeedDispensed">0</div></div>
+    <div class="stat false"><div class="label">Yanlış alarm şüphesi (24 sa)</div><div class="value" id="s-FalseAlarmSuspected">0</div></div>
+    <div class="stat emergency"><div class="label">Acil kilit (24 sa)</div><div class="value" id="s-EmergencyLock">0</div></div>
+  </div>
+  <div class="grid">
+    <section>
+      <h2>Cihazlar</h2>
+      <div id="devices"><div class="empty">Yükleniyor…</div></div>
+    </section>
+    <section>
+      <h2>Canlı olay akışı</h2>
+      <div id="feed" class="feed"><div class="empty" id="feed-empty">Henüz olay yok. Simülatörü çalıştırın.</div></div>
+    </section>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+<script>
+const TYPES = {
+  DemandDetected:      { label: "Yem talebi",       cls: "demand" },
+  FeedDispensed:       { label: "Yem döküldü",      cls: "dispense" },
+  FalseAlarmSuspected: { label: "Yanlış alarm?",    cls: "false" },
+  EmergencyLock:       { label: "Acil kilit",       cls: "emergency" }
+};
+const ONLINE_MS = 2 * 60 * 1000;
+const devices = new Map();
+const fmtTime = iso => new Date(iso).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function renderDevices() {
+  const box = document.getElementById("devices");
+  box.replaceChildren();
+  if (devices.size === 0) { box.append(el("div", "empty", "Kayıtlı cihaz yok.")); return; }
+  for (const d of devices.values()) {
+    const online = d.lastSeenAt && (Date.now() - new Date(d.lastSeenAt).getTime()) < ONLINE_MS;
+    const row = el("div", "device");
+    const top = el("div", "top");
+    const name = el("span", "name");
+    name.append(el("span", "dot" + (online ? " online" : "")), d.name);
+    top.append(name, el("span", "detail", online ? "Çevrimiçi" : "Çevrimdışı"));
+    const meta = el("div", "meta");
+    meta.append(
+      `Eşik: ${d.demandThreshold} meleme · Pencere: ${d.windowSeconds} sn · Refrakter: ${d.refractoryMinutes} dk`,
+      el("br"),
+      "Son görülme: " + (d.lastSeenAt ? fmtTime(d.lastSeenAt) : "hiç"));
+    row.append(top, meta);
+    box.append(row);
+  }
+}
+
+function addEvent(e, isNew) {
+  document.getElementById("feed-empty")?.remove();
+  const t = TYPES[e.type] ?? { label: e.type, cls: "" };
+  const row = el("div", "event" + (isNew ? " new" : ""));
+  const detail = el("div", "detail");
+  const dev = el("b", null, e.deviceName);
+  detail.append(dev, ` · ${e.herdName} · güven %${Math.round(e.confidence * 100)} · ${e.vocalizationCount} meleme`);
+  row.append(el("span", "tag " + t.cls, t.label), detail, el("time", null, fmtTime(e.occurredAt)));
+  const feed = document.getElementById("feed");
+  isNew ? feed.prepend(row) : feed.append(row);
+  while (feed.children.length > 200) feed.lastChild.remove();
+}
+
+function bump(type) {
+  const v = document.getElementById("s-" + type);
+  if (!v) return;
+  v.textContent = Number(v.textContent) + 1;
+  v.classList.add("bump");
+  setTimeout(() => v.classList.remove("bump"), 200);
+}
+
+async function loadInitial() {
+  const [summary, events, devs] = await Promise.all([
+    fetch("/api/events/summary?hours=24").then(r => r.json()),
+    fetch("/api/events?take=50").then(r => r.json()),
+    fetch("/api/devices").then(r => r.json())
+  ]);
+  for (const k of Object.keys(TYPES)) document.getElementById("s-" + k).textContent = summary[k[0].toLowerCase() + k.slice(1)] ?? 0;
+  events.forEach(e => addEvent(e, false));
+  devs.forEach(d => devices.set(d.id, d));
+  renderDevices();
+}
+
+const status = document.getElementById("status");
+function setStatus(text, cls) { status.textContent = text; status.className = "status " + (cls ?? ""); }
+
+const connection = new signalR.HubConnectionBuilder().withUrl("/hubs/events").withAutomaticReconnect().build();
+connection.on("feedEvents", messages => {
+  for (const m of messages) {
+    addEvent(m, true);
+    if (Date.now() - new Date(m.occurredAt).getTime() < 24 * 3600 * 1000) bump(m.type);
+    const d = devices.get(m.deviceId);
+    if (d) d.lastSeenAt = m.receivedAt;
+  }
+  renderDevices();
+});
+connection.onreconnecting(() => setStatus("Yeniden bağlanıyor…", "off"));
+connection.onreconnected(() => setStatus("Canlı", "on"));
+connection.onclose(() => setStatus("Bağlantı koptu", "off"));
+
+loadInitial()
+  .then(() => connection.start())
+  .then(() => setStatus("Canlı", "on"))
+  .catch(err => { console.error(err); setStatus("Bağlanamadı", "off"); });
+setInterval(renderDevices, 30000);
+</script>
+</body>
+</html>

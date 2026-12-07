@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using SmartFeeder.Api.Contracts;
+using SmartFeeder.Api.Hubs;
 using SmartFeeder.Domain.Entities;
 using SmartFeeder.Infrastructure.Persistence;
 using SmartFeeder.Infrastructure.Security;
@@ -9,11 +11,11 @@ namespace SmartFeeder.Api.Controllers;
 
 /// <summary>
 /// Cihaz (Raspberry Pi) tarafı. Her istek X-Device-Key başlığıyla kimlik doğrular.
-/// Yem verme kararı cihazda kalır; burası yalnızca olayları kaydeder ve ayarları sunar.
+/// Yem verme kararı cihazda kalır; burası olayları kaydeder, panele canlı iletir ve ayarları sunar.
 /// </summary>
 [ApiController]
 [Route("api/device")]
-public class DeviceGatewayController(AppDbContext db) : ControllerBase
+public class DeviceGatewayController(AppDbContext db, IHubContext<EventsHub> hub) : ControllerBase
 {
     private const int MaxBatchSize = 500;
 
@@ -29,22 +31,26 @@ public class DeviceGatewayController(AppDbContext db) : ControllerBase
         if (events.Count is 0 or > MaxBatchSize)
             return BadRequest(new { error = $"Bir istekte 1 ile {MaxBatchSize} arasında olay gönderilebilir." });
 
-        foreach (var e in events)
+        var saved = events.Select(e => new FeedEvent
         {
-            db.FeedEvents.Add(new FeedEvent
-            {
-                DeviceId = device.Id,
-                Type = e.Type,
-                Confidence = e.Confidence,
-                VocalizationCount = e.VocalizationCount,
-                OccurredAt = e.OccurredAt.UtcDateTime
-            });
-        }
+            DeviceId = device.Id,
+            Type = e.Type,
+            Confidence = e.Confidence,
+            VocalizationCount = e.VocalizationCount,
+            OccurredAt = e.OccurredAt.UtcDateTime
+        }).ToList();
 
+        db.FeedEvents.AddRange(saved);
         device.LastSeenAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
 
-        return Accepted(new { accepted = events.Count });
+        // Kayıttan sonra panellere canlı ilet
+        var messages = saved.Select(e => new LiveEventMessage(
+            e.Id, device.Id, device.Name, device.Herd?.Name ?? string.Empty,
+            e.Type, e.Confidence, e.VocalizationCount, e.OccurredAt, e.ReceivedAt));
+        await hub.Clients.All.SendAsync(EventsHub.FeedEventsMethod, messages);
+
+        return Accepted(new { accepted = saved.Count });
     }
 
     /// <summary>Cihaz birkaç dakikada bir güncel eşik/pencere/refrakter ayarlarını çeker.</summary>
@@ -65,6 +71,6 @@ public class DeviceGatewayController(AppDbContext db) : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(deviceKey)) return null;
         var hash = ApiKeyHasher.Hash(deviceKey);
-        return await db.Devices.FirstOrDefaultAsync(d => d.ApiKeyHash == hash);
+        return await db.Devices.Include(d => d.Herd).FirstOrDefaultAsync(d => d.ApiKeyHash == hash);
     }
 }

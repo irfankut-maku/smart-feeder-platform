@@ -1,0 +1,38 @@
+using Microsoft.EntityFrameworkCore;
+using SmartFeeder.Domain.Entities;
+
+namespace SmartFeeder.Infrastructure.Persistence;
+
+public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+{
+    public DbSet<Herd> Herds => Set<Herd>();
+    public DbSet<Device> Devices => Set<Device>();
+    public DbSet<FeedEvent> FeedEvents => Set<FeedEvent>();
+
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        b.Entity<Herd>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Breed).HasMaxLength(100);
+        });
+
+        b.Entity<Device>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.HasOne(x => x.Herd)
+             .WithMany(h => h.Devices)
+             .HasForeignKey(x => x.HerdId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<FeedEvent>(e =>
+        {
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(30);
+            e.HasIndex(x => new { x.DeviceId, x.OccurredAt });
+            e.HasOne(x => x.Device)
+             .WithMany(d => d.Events)
+             .HasForeignKey(x => x.DeviceId);
+        });
+    }
+}

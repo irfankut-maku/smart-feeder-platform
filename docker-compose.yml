@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:17
+    container_name: smartfeeder-db
+    environment:
+      POSTGRES_USER: smartfeeder
+      POSTGRES_PASSWORD: smartfeeder_dev
+      POSTGRES_DB: smartfeeder
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,7 @@ namespace SmartFeeder.Api.Controllers;
 /// Cihaz (Raspberry Pi) tarafı. Her istek X-Device-Key başlığıyla kimlik doğrular.
 /// Yem verme kararı cihazda kalır; burası olayları kaydeder, panele canlı iletir ve ayarları sunar.
 /// </summary>
+[AllowAnonymous] // Kullanıcı JWT'si yerine X-Device-Key ile doğrulanır
 [ApiController]
 [Route("api/device")]
 public class DeviceGatewayController(AppDbContext db, IHubContext<EventsHub> hub) : ControllerBase

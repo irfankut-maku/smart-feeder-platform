@@ -8,9 +8,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Herd> Herds => Set<Herd>();
     public DbSet<Device> Devices => Set<Device>();
     public DbSet<FeedEvent> FeedEvents => Set<FeedEvent>();
+    public DbSet<User> Users => Set<User>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        b.Entity<User>(e =>
+        {
+            e.Property(x => x.Email).HasMaxLength(256).IsRequired();
+            e.HasIndex(x => x.Email).IsUnique();
+            e.Property(x => x.DisplayName).HasMaxLength(100).IsRequired();
+            e.Property(x => x.PasswordHash).IsRequired();
+        });
+
         b.Entity<Herd>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(100).IsRequired();

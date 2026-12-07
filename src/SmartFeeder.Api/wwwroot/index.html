@@ -53,6 +53,20 @@
   .event .detail b { color: var(--ink); font-weight: 600; }
   .event time { color: var(--muted); font-size: 12px; white-space: nowrap; }
   .empty { padding: 24px 18px; color: var(--muted); font-size: 14px; }
+  .user { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--muted); }
+  .btn-link { background: none; border: 0; color: var(--ink); font: inherit; text-decoration: underline; cursor: pointer; padding: 0; }
+  .overlay { position: fixed; inset: 0; background: rgba(31,36,32,.45); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  .hidden { display: none !important; }
+  .login-card { background: var(--card); border-radius: 14px; padding: 28px; width: 360px; display: flex; flex-direction: column; gap: 14px; }
+  .login-card h2 { margin: 0; font-size: 20px; }
+  .login-card p { margin: 0; color: var(--muted); font-size: 13px; }
+  .login-card label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+  .login-card input { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
+  .login-card input:focus { outline: 2px solid var(--dispense); outline-offset: -1px; }
+  .login-card .primary { font: inherit; font-weight: 600; padding: 11px; border: 0; border-radius: 8px; background: var(--dispense); color: #fff; cursor: pointer; }
+  .login-card .primary:disabled { opacity: .6; cursor: default; }
+  .login-card .error { color: var(--emergency); font-size: 13px; min-height: 18px; }
+  .login-card .btn-link { font-size: 13px; color: var(--muted); align-self: center; }
   @media (max-width: 860px) { .stats { grid-template-columns: repeat(2, 1fr); } .grid { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -62,7 +76,11 @@
     <h1>Akıllı Yemlik · Canlı Panel</h1>
     <p>Keçilerin yem talebi seslerine göre çalışan otonom yemleme sistemi</p>
   </div>
-  <span id="status" class="status">Bağlanıyor…</span>
+  <div class="user">
+    <span id="user-name"></span>
+    <button type="button" class="btn-link hidden" id="logout">Çıkış</button>
+    <span id="status" class="status">Bağlı değil</span>
+  </div>
 </header>
 <main>
   <div class="stats">
@@ -83,16 +101,34 @@
   </div>
 </main>
 
+<div id="login" class="overlay hidden">
+  <form id="login-form" class="login-card" novalidate>
+    <h2 id="login-title">Giriş yap</h2>
+    <p id="login-hint">Panele erişmek için giriş yapın.</p>
+    <label id="name-field" class="hidden">Ad soyad<input id="f-name" autocomplete="name"></label>
+    <label>E-posta<input id="f-email" type="email" autocomplete="username"></label>
+    <label>Şifre<input id="f-pass" type="password" autocomplete="current-password"></label>
+    <div class="error" id="login-error"></div>
+    <button type="submit" class="primary" id="login-submit">Giriş yap</button>
+    <button type="button" class="btn-link" id="toggle-mode">İlk kurulum: hesap oluştur</button>
+  </form>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
 <script>
 const TYPES = {
-  DemandDetected:      { label: "Yem talebi",       cls: "demand" },
-  FeedDispensed:       { label: "Yem döküldü",      cls: "dispense" },
-  FalseAlarmSuspected: { label: "Yanlış alarm?",    cls: "false" },
-  EmergencyLock:       { label: "Acil kilit",       cls: "emergency" }
+  DemandDetected:      { label: "Yem talebi",    cls: "demand" },
+  FeedDispensed:       { label: "Yem döküldü",   cls: "dispense" },
+  FalseAlarmSuspected: { label: "Yanlış alarm?", cls: "false" },
+  EmergencyLock:       { label: "Acil kilit",    cls: "emergency" }
 };
 const ONLINE_MS = 2 * 60 * 1000;
+const TOKEN_KEY = "sf_token";
 const devices = new Map();
+let token = null;
+try { token = localStorage.getItem(TOKEN_KEY); } catch { /* depolama kapalıysa bellekte tut */ }
+
+const $ = id => document.getElementById(id);
 const fmtTime = iso => new Date(iso).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 function el(tag, cls, text) {
@@ -102,8 +138,27 @@ function el(tag, cls, text) {
   return e;
 }
 
+// ---- API yardımcıları ----
+async function api(path) {
+  const res = await fetch(path, { headers: { Authorization: "Bearer " + token } });
+  if (res.status === 401) { logout("Oturum süresi doldu, tekrar giriş yapın."); throw new Error("401"); }
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+
+async function authRequest(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const firstValidation = data.errors ? Object.values(data.errors)[0]?.[0] : null;
+    throw new Error(data.error || firstValidation || "İşlem başarısız (HTTP " + res.status + ").");
+  }
+  return data;
+}
+
+// ---- Panel ----
 function renderDevices() {
-  const box = document.getElementById("devices");
+  const box = $("devices");
   box.replaceChildren();
   if (devices.size === 0) { box.append(el("div", "empty", "Kayıtlı cihaz yok.")); return; }
   for (const d of devices.values()) {
@@ -124,42 +179,52 @@ function renderDevices() {
 }
 
 function addEvent(e, isNew) {
-  document.getElementById("feed-empty")?.remove();
+  $("feed-empty")?.remove();
   const t = TYPES[e.type] ?? { label: e.type, cls: "" };
   const row = el("div", "event" + (isNew ? " new" : ""));
   const detail = el("div", "detail");
-  const dev = el("b", null, e.deviceName);
-  detail.append(dev, ` · ${e.herdName} · güven %${Math.round(e.confidence * 100)} · ${e.vocalizationCount} meleme`);
+  detail.append(el("b", null, e.deviceName), ` · ${e.herdName} · güven %${Math.round(e.confidence * 100)} · ${e.vocalizationCount} meleme`);
   row.append(el("span", "tag " + t.cls, t.label), detail, el("time", null, fmtTime(e.occurredAt)));
-  const feed = document.getElementById("feed");
+  const feed = $("feed");
   isNew ? feed.prepend(row) : feed.append(row);
   while (feed.children.length > 200) feed.lastChild.remove();
 }
 
 function bump(type) {
-  const v = document.getElementById("s-" + type);
+  const v = $("s-" + type);
   if (!v) return;
   v.textContent = Number(v.textContent) + 1;
   v.classList.add("bump");
   setTimeout(() => v.classList.remove("bump"), 200);
 }
 
+function resetDashboard() {
+  devices.clear();
+  $("devices").replaceChildren(el("div", "empty", "Yükleniyor…"));
+  $("feed").replaceChildren(Object.assign(el("div", "empty", "Henüz olay yok. Simülatörü çalıştırın."), { id: "feed-empty" }));
+  for (const k of Object.keys(TYPES)) $("s-" + k).textContent = "0";
+}
+
 async function loadInitial() {
+  resetDashboard();
   const [summary, events, devs] = await Promise.all([
-    fetch("/api/events/summary?hours=24").then(r => r.json()),
-    fetch("/api/events?take=50").then(r => r.json()),
-    fetch("/api/devices").then(r => r.json())
+    api("/api/events/summary?hours=24"),
+    api("/api/events?take=50"),
+    api("/api/devices")
   ]);
-  for (const k of Object.keys(TYPES)) document.getElementById("s-" + k).textContent = summary[k[0].toLowerCase() + k.slice(1)] ?? 0;
+  for (const k of Object.keys(TYPES)) $("s-" + k).textContent = summary[k[0].toLowerCase() + k.slice(1)] ?? 0;
   events.forEach(e => addEvent(e, false));
   devs.forEach(d => devices.set(d.id, d));
   renderDevices();
 }
 
-const status = document.getElementById("status");
-function setStatus(text, cls) { status.textContent = text; status.className = "status " + (cls ?? ""); }
+// ---- Canlı bağlantı (SignalR) ----
+function setStatus(text, cls) { const s = $("status"); s.textContent = text; s.className = "status " + (cls ?? ""); }
 
-const connection = new signalR.HubConnectionBuilder().withUrl("/hubs/events").withAutomaticReconnect().build();
+const connection = new signalR.HubConnectionBuilder()
+  .withUrl("/hubs/events", { accessTokenFactory: () => token })
+  .withAutomaticReconnect()
+  .build();
 connection.on("feedEvents", messages => {
   for (const m of messages) {
     addEvent(m, true);
@@ -171,12 +236,85 @@ connection.on("feedEvents", messages => {
 });
 connection.onreconnecting(() => setStatus("Yeniden bağlanıyor…", "off"));
 connection.onreconnected(() => setStatus("Canlı", "on"));
-connection.onclose(() => setStatus("Bağlantı koptu", "off"));
+connection.onclose(() => { if (token) setStatus("Bağlantı koptu", "off"); });
 
-loadInitial()
-  .then(() => connection.start())
-  .then(() => setStatus("Canlı", "on"))
-  .catch(err => { console.error(err); setStatus("Bağlanamadı", "off"); });
+async function startDashboard() {
+  const me = await api("/api/auth/me");
+  $("user-name").textContent = me.displayName;
+  $("logout").classList.remove("hidden");
+  $("login").classList.add("hidden");
+  await loadInitial();
+  if (connection.state === signalR.HubConnectionState.Disconnected) await connection.start();
+  setStatus("Canlı", "on");
+}
+
+// ---- Giriş / çıkış ----
+let registerMode = false;
+function setMode(reg) {
+  registerMode = reg;
+  $("login-title").textContent = reg ? "Hesap oluştur" : "Giriş yap";
+  $("login-hint").textContent = reg ? "İlk kurulum: sistemdeki ilk kullanıcı olarak kaydolun." : "Panele erişmek için giriş yapın.";
+  $("name-field").classList.toggle("hidden", !reg);
+  $("login-submit").textContent = reg ? "Hesap oluştur" : "Giriş yap";
+  $("toggle-mode").textContent = reg ? "Zaten hesabım var" : "İlk kurulum: hesap oluştur";
+  $("f-pass").autocomplete = reg ? "new-password" : "current-password";
+  $("login-error").textContent = "";
+}
+
+function showLogin(message) {
+  setMode(false);
+  $("login").classList.remove("hidden");
+  if (message) $("login-error").textContent = message;
+  $("f-email").focus();
+}
+
+function logout(message) {
+  token = null;
+  try { localStorage.removeItem(TOKEN_KEY); } catch { }
+  connection.stop();
+  $("user-name").textContent = "";
+  $("logout").classList.add("hidden");
+  setStatus("Bağlı değil");
+  showLogin(message);
+}
+
+$("toggle-mode").addEventListener("click", () => setMode(!registerMode));
+$("logout").addEventListener("click", () => logout());
+["f-name", "f-email", "f-pass"].forEach(id => $(id).addEventListener("input", () => $("login-error").textContent = ""));
+
+$("login-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const email = $("f-email").value.trim();
+  const password = $("f-pass").value;
+  const displayName = $("f-name").value.trim();
+  const error = $("login-error");
+
+  if (registerMode && displayName.length < 2) { error.textContent = "Ad soyad girin."; return; }
+  if (!/^\S+@\S+\.\S+$/.test(email)) { error.textContent = "Geçerli bir e-posta girin."; return; }
+  if (registerMode ? password.length < 8 : password.length === 0) {
+    error.textContent = registerMode ? "Şifre en az 8 karakter olmalı." : "Şifrenizi girin.";
+    return;
+  }
+
+  const btn = $("login-submit");
+  btn.disabled = true;
+  try {
+    const data = registerMode
+      ? await authRequest("/api/auth/register", { email, password, displayName })
+      : await authRequest("/api/auth/login", { email, password });
+    token = data.token;
+    try { localStorage.setItem(TOKEN_KEY, token); } catch { }
+    $("f-pass").value = "";
+    await startDashboard();
+  } catch (e) {
+    error.textContent = e.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+if (token) startDashboard().catch(() => { if (token) logout(); });
+else showLogin();
 setInterval(renderDevices, 30000);
 </script>
 </body>

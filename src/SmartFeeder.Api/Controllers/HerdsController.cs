@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartFeeder.Api.Contracts;
@@ -6,6 +7,7 @@ using SmartFeeder.Infrastructure.Persistence;
 
 namespace SmartFeeder.Api.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/herds")]
 public class HerdsController(AppDbContext db) : ControllerBase

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartFeeder.Api.Contracts;
@@ -7,6 +8,7 @@ using SmartFeeder.Infrastructure.Persistence;
 namespace SmartFeeder.Api.Controllers;
 
 /// <summary>Tüm cihazların olaylarına panel için toplu bakış.</summary>
+[Authorize]
 [ApiController]
 [Route("api/events")]
 public class EventsController(AppDbContext db) : ControllerBase

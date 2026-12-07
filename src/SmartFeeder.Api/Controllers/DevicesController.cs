@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartFeeder.Api.Contracts;
@@ -8,6 +9,7 @@ using SmartFeeder.Infrastructure.Security;
 namespace SmartFeeder.Api.Controllers;
 
 /// <summary>Kullanıcı (çiftçi / panel) tarafı: cihazları yönetir.</summary>
+[Authorize]
 [ApiController]
 [Route("api/devices")]
 public class DevicesController(AppDbContext db) : ControllerBase

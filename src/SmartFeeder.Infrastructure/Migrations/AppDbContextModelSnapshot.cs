@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207113024_InitialCreate";
+    public override string LastMigrationId => "20261207114000_AddDeviceApiKeyIndex";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -35,7 +35,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("ApiKeyHash")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
                 b.Property<int>("DemandThreshold")
                     .HasColumnType("integer");
@@ -58,6 +59,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 b.HasKey("Id");
+
+                b.HasIndex("ApiKeyHash")
+                    .IsUnique();
 
                 b.HasIndex("HerdId");
 

@@ -20,6 +20,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<Device>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.ApiKeyHash).HasMaxLength(64).IsRequired();
+            e.HasIndex(x => x.ApiKeyHash).IsUnique();
             e.HasOne(x => x.Herd)
              .WithMany(h => h.Devices)
              .HasForeignKey(x => x.HerdId)

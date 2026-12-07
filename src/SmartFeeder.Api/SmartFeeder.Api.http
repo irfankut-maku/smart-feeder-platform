@@ -1,7 +1,36 @@
-@SmartFeeder.Api_HostAddress = http://localhost:5192
+@host = http://localhost:5192
+@herdId = SURU_ID_BURAYA
+@deviceId = CIHAZ_ID_BURAYA
+@deviceKey = CIHAZ_ANAHTARI_BURAYA
 
-GET {{SmartFeeder.Api_HostAddress}}/openapi/v1.json
-Accept: application/json
+### Sürü oluştur
+POST {{host}}/api/herds
+Content-Type: application/json
 
-###
+{ "name": "Ana ahır", "breed": "Nijerya cücesi", "animalCount": 4 }
 
+### Sürüleri listele
+GET {{host}}/api/herds
+
+### Cihaz oluştur (cevaptaki apiKey yalnızca bir kez gösterilir)
+POST {{host}}/api/devices
+Content-Type: application/json
+
+{ "name": "Ahır-Pi-1", "herdId": "{{herdId}}" }
+
+### Cihaz gibi olay gönder
+POST {{host}}/api/device/events
+X-Device-Key: {{deviceKey}}
+Content-Type: application/json
+
+[
+  { "type": "DemandDetected", "confidence": 0.91, "vocalizationCount": 7, "occurredAt": "2026-12-07T08:00:00+03:00" },
+  { "type": "FeedDispensed", "confidence": 0.91, "vocalizationCount": 7, "occurredAt": "2026-12-07T08:00:05+03:00" }
+]
+
+### Cihaz gibi ayarları çek
+GET {{host}}/api/device/config
+X-Device-Key: {{deviceKey}}
+
+### Cihazın olaylarını listele
+GET {{host}}/api/devices/{{deviceId}}/events?take=20

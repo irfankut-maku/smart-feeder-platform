@@ -2,12 +2,14 @@ using System.Text;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 using SmartFeeder.Api.Auth;
 using SmartFeeder.Api.Hubs;
 using SmartFeeder.Domain.Entities;
 using SmartFeeder.Infrastructure;
+using SmartFeeder.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -60,6 +62,13 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+// Konteynerde/sunucuda çalışırken bekleyen migration'ları başlangıçta uygula (Database__MigrateOnStartup=true).
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -76,3 +85,6 @@ app.MapControllers();
 app.MapHub<EventsHub>(EventsHub.Path);
 
 app.Run();
+
+// Entegrasyon testlerinin (WebApplicationFactory) uygulamaya erişebilmesi için.
+public partial class Program { }

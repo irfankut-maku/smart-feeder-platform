@@ -10,6 +10,29 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartfeeder"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Uygulamanın tamamını konteynerde çalıştırmak için:
+  #   docker compose --profile app up --build
+  # (Sadece "docker compose up -d" yazarsan yalnızca veritabanı başlar; geliştirmede API'yi dotnet run ile çalıştırırız.)
+  api:
+    profiles: ["app"]
+    build: .
+    container_name: smartfeeder-api
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=db;Port=5432;Database=smartfeeder;Username=smartfeeder;Password=smartfeeder_dev
+      Jwt__Key: ${JWT_KEY:-local-compose-only-key-change-me-0123456789}
+      Database__MigrateOnStartup: "true"
+    ports:
+      - "8080:8080"
 
 volumes:
   pgdata:
